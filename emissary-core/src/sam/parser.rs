@@ -2311,6 +2311,86 @@ mod tests {
     }
 
     #[test]
+    fn parse_remove_sub_session() {
+        match SamCommand::parse::<MockRuntime>("SESSION REMOVE ID=sub") {
+            Some(SamCommand::RemoveSubSession { session_id }) => {
+                assert_eq!(session_id, "sub");
+            }
+            response => panic!("invalid response: {response:?}"),
+        }
+
+        assert!(SamCommand::parse::<MockRuntime>("SESSION REMOVE").is_none());
+        assert!(SamCommand::parse::<MockRuntime>("SESSION REMOVE ID=sub STYLE=STREAM").is_none());
+    }
+
+    #[test]
+    fn validate_primary_transport_options() {
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION CREATE STYLE=PRIMARY ID=test DESTINATION=TRANSIENT PORT=1234"
+        )
+        .is_none());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION CREATE STYLE=PRIMARY ID=test DESTINATION=TRANSIENT i2cp.leaseSetEncType=4"
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn validate_sub_session_transport_options() {
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=STREAM ID=sub LISTEN_PORT=1 FROM_PORT=2"
+        )
+        .is_none());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=DATAGRAM ID=sub PORT=1234 DESTINATION=TRANSIENT"
+        )
+        .is_none());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=RAW ID=sub PORT=1234 PROTOCOL=222 LISTEN_PROTOCOL=0"
+        )
+        .is_some());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=RAW ID=sub PORT=1234 PROTOCOL=17"
+        )
+        .is_none());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=RAW ID=sub PORT=1234 LISTEN_PROTOCOL=6"
+        )
+        .is_none());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=DATAGRAM ID=sub PORT=1234 HOST=example.com"
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn validate_raw_protocol_options() {
+        for protocol in ["6", "17", "19", "20"] {
+            assert!(SamCommand::parse::<MockRuntime>(&format!(
+                "SESSION CREATE STYLE=RAW ID=test PORT=8888 PROTOCOL={protocol} DESTINATION=TRANSIENT"
+            ))
+            .is_none());
+            assert!(SamCommand::parse::<MockRuntime>(&format!(
+                "SESSION ADD STYLE=RAW ID=sub PORT=8888 PROTOCOL={protocol}"
+            ))
+            .is_none());
+            assert!(SamCommand::parse::<MockRuntime>(&format!(
+                "SESSION ADD STYLE=RAW ID=sub PORT=8888 LISTEN_PROTOCOL={protocol}"
+            ))
+            .is_none());
+        }
+
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION CREATE STYLE=RAW ID=test PORT=8888 PROTOCOL=222 DESTINATION=TRANSIENT"
+        )
+        .is_some());
+        assert!(SamCommand::parse::<MockRuntime>(
+            "SESSION ADD STYLE=RAW ID=sub PORT=8888 PROTOCOL=222 LISTEN_PROTOCOL=0"
+        )
+        .is_some());
+    }
+
+    #[test]
     fn parse_sub_session_session_kind_primary() {
         assert!(
             SamCommand::parse::<MockRuntime>("SESSION ADD STYLE=PRIMARY ID=sub-session").is_none()
